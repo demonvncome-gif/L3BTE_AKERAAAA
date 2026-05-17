@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, orientation=landscape">
+    <title>Cyber Fight: Tactical Edition</title>
+    <style>
+        body, html { margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; background: #0a0e17; font-family: sans-serif; user-select: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        .hud { position: absolute; z-index: 10; pointer-events: none; display: none; }
+        .interactive { pointer-events: auto; }
+        
+        #start-screen { position: absolute; top:0; left:0; width:100%; height:100%; background: #05070a; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; pointer-events: auto; }
+        #start-screen h1 { color: #00ffaa; font-size: 32px; text-shadow: 0 0 10px #00ffaa; margin: 0; text-align: center; font-family: monospace; }
+        #btn-start { background: #00ffaa; color: #000; border: none; padding: 15px 40px; font-size: 20px; font-weight: bold; border-radius: 30px; cursor: pointer; box-shadow: 0 0 15px #00ffaa; }
+        
+        #joystick-bound { bottom: 30px; left: 40px; width: 90px; height: 90px; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+        #joystick-stick { width: 35px; height: 35px; background: rgba(255,255,255,0.5); border-radius: 50%; pointer-events: none; }
+        
+        #action-buttons { bottom: 25px; right: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center; }
+        .btn { width: 65px; height: 65px; border-radius: 50%; background: rgba(0,0,0,0.6); border: 2px solid #fff; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 12px; text-align: center; }
+        #btn-shoot { width: 85px; height: 85px; background: rgba(255, 0, 50, 0.6); border-color: #ff0032; font-size: 16px; grid-row: span 2; }
+        #btn-reload { background: rgba(0, 200, 255, 0.5); border-color: #00c8ff; }
+        
+        #chat-area { top: 10px; left: 10px; display: flex; gap: 5px; align-items: center; }
+        #chat-input { background: rgba(0,0,0,0.8); border: 2px solid #00c8ff; color: #fff; padding: 8px; font-size: 14px; border-radius: 5px; width: 140px; display: none; }
+        #btn-chat-toggle { background: rgba(0,200,255,0.6); border: 1px solid #fff; color: white; padding: 6px 12px; border-radius: 5px; font-size: 13px; font-weight: bold; }
+
+        /* منيو VN المطور بالقوات الجديدة */
+        #hacker-menu { display: none; top: 10%; left: 30%; width: 280px; background: rgba(10, 10, 15, 0.95); border: 2px solid #00ff00; border-radius: 5px; color: #00ff00; padding: 12px; box-shadow: 0 0 10px #00ff00; }
+        .menu-btn { background: #00ff00; color: #000; border: none; padding: 6px; font-weight: bold; border-radius: 3px; width: 100%; margin-top: 8px; cursor: pointer; }
+        .cheat-row { margin: 8px 0; display: flex; align-items: center; gap: 8px; }
+        
+        #top-info { top: 10px; right: 10px; color: #fff; font-family: monospace; text-align: right; line-height: 1.4; }
+        #room-info { background: rgba(0,0,0,0.6); padding: 5px; border-radius: 5px; color: #00e1ff; font-weight: bold; margin-bottom: 5px; text-align: right; font-size: 11px; }
+        #difficulty-select { background: #111622; color: #fff; border: 1px solid #fff; padding: 3px; font-size: 12px; border-radius: 3px; margin-top: 5px; pointer-events: auto; }
+        #ammo-display { color: #00ffaa; font-size: 16px; font-weight: bold; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>CYBER FIGHT:<br>TACTICAL EDITION</h1>
+        <button id="btn-start">ابدأ المعركة ⚔️</button>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <div id="joystick-bound" class="hud interactive game-hud">
+        <div id="joystick-stick"></div>
+    </div>
+
+    <div id="action-buttons" class="hud interactive game-hud">
+        <div id="btn-shoot" class="btn">إطلاق</div>
+        <div id="btn-weapon" class="btn">سلاح ↻</div>
+        <div id="btn-reload" class="btn">تعبئة ↻</div>
+    </div>
+
+    <div id="chat-area" class="hud interactive game-hud">
+        <input type="text" id="chat-input" placeholder="اكتب VN هنا...">
+        <button id="btn-chat-toggle">شات</button>
+    </div>
+
+    <div id="top-info" class="hud game-hud">
+        <div id="room-info">جاري تجهيز سيرفر الأونلاين...</div>
+        <div id="score">أنت: 0 | البوتات: 0</div>
+        <div id="weapon">السلاح: Pistol</div>
+        <div id="ammo-display">الرصاص: 7 / 7</div>
+        <div id="health-display" style="color: #00ffaa; font-size: 16px; font-weight: bold;">صحتك: 100</div>
+        <div>
+            <label>درجة الصعوبة: </label>
+            <select id="difficulty-select">
+                <option value="easy">سهل (Easy)</option>
+                <option value="normal" selected>عادي (Normal)</option>
+                <option value="hard">صعب (Hard)</option>
+                <option value="impossible">مستحيل (Impossible)</option>
+            </select>
+        </div>
+    </div>
+
+    <div id="hacker-menu" class="hud interactive">
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px; font-weight: bold;">
+            <span>قائمة VN الأسطورية ⚡</span>
+            <button onclick="document.getElementById('hacker-menu').style.display='none'" style="background:#ff3333; color:#fff; border:none; padding: 2px 8px; font-weight: bold;">X</button>
+        </div>
+        <div class="cheat-row"><input type="checkbox" id="h-invis" onchange="toggleCheat('invis')"> اختفاء كامل (البوتات تضيع)</div>
+        <div class="cheat-row"><input type="checkbox" id="h-god" onchange="toggleCheat('god')"> وضع الخلود (صحة لا نهائية)</div>
+        <div class="cheat-row"><input type="checkbox" id="h-speed" onchange="toggleCheat('speed')"> السرعة الفائقة (Super Speed)</div>
+        <div class="cheat-row"><input type="checkbox" id="h-oneshot" onchange="toggleCheat('oneshot')"> ضربة قاضية (One Shot Kill)</div>
+        <button class="menu-btn" style="background:#ff9900;" onclick="disableCheats()">إيقاف كافة الخدع</button>
+    </div>
+
+    <script>
+        let gameStarted = false;
+
+        // --- إعدادات الأونلاين المتطورة والربط الذاتي ---
+        let peer, conn;
+        let isMultiplayer = false;
+        let enemyMesh = null;
+        let enemyHpBar = null;
+        let enemyHealth = 100;
+        const urlParams = new URLSearchParams(window.location.search);
+        const targetRoomId = urlParams.get('room'); // فحص إذا كان مسجل دخول برابط دعوة
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a2636); 
+        scene.fog = new THREE.FogExp2(0x1a2636, 0.03);
+
+        const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const light = new THREE.AmbientLight(0xffffff, 0.5); scene.add(light);
+        const dLight = new THREE.DirectionalLight(0x00ffff, 0.6); dLight.position.set(5, 15, 5); scene.add(dLight);
+
+        const mapSize = 100;
+        const floorGeo = new THREE.PlaneGeometry(mapSize, mapSize);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x0f141d, roughness: 0.8 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        scene.add(floor);
+
+        const grid = new THREE.GridHelper(mapSize, 40, 0x00ffaa, 0x223344);
+        grid.position.y = 0.01; scene.add(grid);
+
+        // --- نظام الجدران الحقيقي ثلاثي الأبعاد مع مصفوفة الفحص ---
+        let walls = [];
+        let wallMeshes = []; 
+        const wallColors = [0x00ffaa, 0x00aaff, 0xff00ff];
+        const wallGeo = new THREE.BoxGeometry(4, 5, 4);
+
+        // جعل مواقع الجدران ثابتة وموحدة حتى يرى اللاعبان نفس الجدران أونلاين
+        Math.seedrandom = function(s) {
+            return function() {
+                s = Math.sin(s) * 10000; return s - Math.floor(s);
+            };
+        };
+        let randomSeed = Math.seedrandom(42); // تثبيت توزيع الماب لكل اللاعبين أونلاين
+
+        for(let i=0; i<16; i++) {
+            let randomColor = wallColors[Math.floor(randomSeed() * wallColors.length)];
+            const wallMat = new THREE.MeshStandardMaterial({ color: randomColor, roughness: 0.4 });
+            const wall = new THREE.Mesh(wallGeo, wallMat);
+            
+            let wx = (randomSeed()-0.5)*50;
+            let wz = (randomSeed()-0.5)*50;
+            if (Math.hypot(wx, wz) < 7) { wx += 12; wz -= 12; }
+            
+            wall.position.set(wx, 2.5, wz);
+            scene.add(wall);
+            wallMeshes.push(wall);
+            
+            walls.push({ minX: wx - 2.2, maxX: wx + 2.2, minZ: wz - 2.2, maxZ: wz + 2.2 });
+        }
+
+        let medkits = [];
+        const medKitGeo = new THREE.BoxGeometry(1, 0.6, 1);
+        const medKitMat = new THREE.MeshStandardMaterial({ color: 0x00ff55, emissive: 0x002205 });
+        function spawnMedKit() {
+            const medMesh = new THREE.Mesh(medKitGeo, medKitMat);
+            medMesh.position.set((randomSeed()-0.5)*40, 0.3, (randomSeed()-0.5)*40);
+            scene.add(medMesh); medkits.push(medMesh);
+        }
+        spawnMedKit(); spawnMedKit();
+
+        let playerPos = { x: 0, z: 15 };
+        let cameraRotation = { yaw: 0, pitch: 0 };
+        camera.position.set(playerPos.x, 2, playerPos.z);
+
+        const weapons = [
+            { name: "Pistol (مسدس)", damage: 25, rate: 400, speed: 0.8, maxAmmo: 7 },
+            { name: "SMG (رشاش سريع)", damage: 12, rate: 120, speed: 1.2, maxAmmo: 30 }
+        ];
+        let currentWp = 0, pHealth = 100, scoreP = 0, scoreB = 0, lastShot = 0;
+        let currentAmmo = weapons[currentWp].maxAmmo;
+        let isReloading = false;
+        let cheats = { invis: false, god: false, speed: false, oneshot: false };
+        let currentDifficulty = "normal";
+
+        const diffSettings = {
+            easy: { pDamageMult: 2.0, bDamageMult: 0.5, bSpeed: 0.015 },
+            normal: { pDamageMult: 1.0, bDamageMult: 1.0, bSpeed: 0.03 },
+            hard: { pDamageMult: 0.7, bDamageMult: 1.8, bSpeed: 0.05 },
+            impossible: { pDamageMult: 0.4, bDamageMult: 4.0, bSpeed: 0.07 }
+        };
+
+        const botGeo = new THREE.CylinderGeometry(0.6, 0.6, 2, 8);
+        const headGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+        const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+        let bots = [
+            { mesh: new THREE.Mesh(botGeo, new THREE.MeshStandardMaterial({ color: 0xff0055 })), health: 100, lastShot: 0, startX: -12, startZ: -10, hpBar: null },
+            { mesh: new THREE.Mesh(botGeo, new THREE.MeshStandardMaterial({ color: 0x9900ff })), health: 100, lastShot: 0, startX: 12, startZ: -15, hpBar: null }
+        ];
+
+        bots.forEach(bot => {
+            bot.mesh.position.set(bot.startX, 1, bot.startZ);
+            const botHead = new THREE.Mesh(headGeo, headMat);
+            botHead.position.set(0, 1, -0.5);
+            bot.mesh.add(botHead);
+
+            const hbGeo = new THREE.BoxGeometry(1.2, 0.15, 0.15);
+            const hbMat = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+            const hpBarMesh = new THREE.Mesh(hbGeo, hbMat);
+            hpBarMesh.position.set(0, 1.6, 0);
+            bot.mesh.add(hpBarMesh);
+            bot.hpBar = hpBarMesh;
+
+            scene.add(bot.mesh);
+        });
+
+        let damageTexts = [];
+        function createDamageNumber(pos, amount) {
+            const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#00ffaa'; ctx.font = 'bold 30px monospace';
+            ctx.textAlign = 'center'; ctx.fillText(amount, 32, 40);
+            const texture = new THREE.CanvasTexture(canvas);
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture }));
+            sprite.scale.set(1.5, 1.5, 1); sprite.position.set(pos.x, pos.y + 1.8, pos.z);
+            scene.add(sprite); damageTexts.push({ sprite: sprite, age: 0 });
+        }
+
+        // --- تشغيل وإعداد الأونلاين المدمج بدون أي سيرفر خارجي يدوي ---
+        function setupOnlineSystem() {
+            peer = new Peer();
+
+            peer.on('open', (id) => {
+                let currentUrl = window.location.href.split('?')[0];
+                let inviteLink = `${currentUrl}?room=${id}`;
+                document.getElementById('room-info').innerHTML = `<span style="font-size:10px; word-break:break-all; background:#000; padding:3px; display:block; border-radius:3px;">رابط صديقك: ${inviteLink}</span>`;
+                
+                if (targetRoomId) {
+                    connectToFriend(targetRoomId);
+                }
+            });
+
+            peer.on('connection', (connection) => {
+                conn = connection;
+                handleIncomingData();
+            });
+        }
+
+        function connectToFriend(friendId) {
+            conn = peer.connect(friendId);
+            handleIncomingData();
+        }
+
+        function handleIncomingData() {
+            conn.on('open', () => {
+                isMultiplayer = true;
+                document.getElementById('room-info').innerText = "تم الاتصال بالصديق! المواجهة بدأت ⚔️";
+                
+                // إخفاء البوتات عند دخول الصديق
+                bots.forEach(b => scene.remove(b.mesh));
+                bots = [];
+
+                // إنشاء مجسم الصديق (العدو)
+                const enemyGeo = new THREE.CylinderGeometry(0.6, 0.6, 2, 8);
+                enemyMesh = new THREE.Mesh(enemyGeo, new THREE.MeshStandardMaterial({ color: 0x00ff00 }));
+                enemyMesh.position.set(0, 1, 0);
+                
+                const enemyHead = new THREE.Mesh(headGeo, headMat);
+                enemyHead.position.set(0, 1, -0.5);
+                enemyMesh.add(enemyHead);
+
+                const ehbGeo = new THREE.BoxGeometry(1.2, 0.15, 0.15);
+                const ehbMat = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+                enemyHpBar = new THREE.Mesh(ehbGeo, ehbMat);
+                enemyHpBar.position.set(0, 1.6, 0);
+                enemyMesh.add(enemyHpBar);
+
+                scene.add(enemyMesh);
+            });
+
+            conn.on('data', (data) => {
+                if (data.type === 'move' && enemyMesh) {
+                    enemyMesh.position.set(data.x, 1, data.z);
+                    enemyMesh.rotation.y = data.yaw;
+                }
+                if (data.type === 'shoot') {
+                    spawnEnemyOnlineBullet(data);
+                }
+                if (data.type === 'hit') {
+                    enemyHealth = data.hp;
+                    if (enemyHpBar) {
+                        let pct = Math.max(0, enemyHealth) / 100;
+                        enemyHpBar.scale.x = pct;
+                        if (pct < 0.4) enemyHpBar.material.color.setHex(0xff0000);
+                    }
+                    if (enemyHealth <= 0) {
+                        scoreP++;
+                        document.getElementById('score').innerText = `أنت: ${scoreP} | صديقك: ${scoreB}`;
+                        enemyHealth = 100;
+                    }
+                }
+                if (data.type === 'scoreUpdate') {
+                    scoreB = data.score;
+                    document.getElementById('score').innerText = `أنت: ${scoreP} | صديقك: ${scoreB}`;
+                    pHealth = 100;
+                    document.getElementById('health-display').innerText = "صحتك: " + pHealth;
+                }
+            });
+        }
+
+        setupOnlineSystem();
+
+        document.getElementById('difficulty-select').addEventListener('change', (e) => { currentDifficulty = e.target.value; });
+
+        document.getElementById('btn-start').addEventListener('click', (e) => {
+            e.stopPropagation(); document.getElementById('start-screen').style.display = 'none';
+            document.querySelectorAll('.game-hud').forEach(hud => { hud.style.display = (hud.id === 'chat-area' || hud.id === 'action-buttons') ? 'flex' : 'block'; });
+            gameStarted = true;
+        });
+
+        const gunGeo = new THREE.BoxGeometry(0.15, 0.15, 0.7);
+        const gunMesh = new THREE.Mesh(gunGeo, new THREE.MeshBasicMaterial({ color: 0x333f55 }));
+        gunMesh.position.set(0.3, -0.4, -0.8); camera.add(gunMesh); scene.add(camera);
+
+        let bullets = [];
+        let moveX = 0, moveZ = 0;
+        let joystickTouchId = null, aimingTouchId = null, lastTouchX = 0, lastTouchY = 0;
+
+        const jBound = document.getElementById('joystick-bound');
+        const jStick = document.getElementById('joystick-stick');
+
+        jBound.addEventListener('touchstart', (e) => { if (!gameStarted) return; e.stopPropagation(); if (joystickTouchId === null) joystickTouchId = e.changedTouches[0].identifier; });
+        jBound.addEventListener('touchmove', (e) => {
+            if (!gameStarted) return; e.stopPropagation();
+            for (let i = 0; i < e.touches.length; i++) {
+                if (e.touches[i].identifier === joystickTouchId) {
+                    const t = e.touches[i]; const r = jBound.getBoundingClientRect();
+                    let dx = t.clientX - (r.left + r.width/2); let dy = t.clientY - (r.top + r.height/2);
+                    const dist = Math.min(Math.sqrt(dx*dx + dy*dy), 35);
+                    jStick.style.transform = `translate(${dx * (dist/35)}px, ${dy * (dist/35)}px)`;
+                    let speed = cheats.speed ? 0.22 : 0.08; 
+                    moveX = (dx / 35) * speed; moveZ = (dy / 35) * speed;
+                }
+            }
+        });
+        jBound.addEventListener('touchend', (e) => { e.stopPropagation(); for (let i = 0; i < e.changedTouches.length; i++) { if (e.changedTouches[i].identifier === joystickTouchId) { joystickTouchId = null; jStick.style.transform = 'none'; moveX = 0; moveZ = 0; } } });
+
+        window.addEventListener('touchstart', (e) => {
+            if (!gameStarted) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                let touch = e.changedTouches[i];
+                if (touch.clientX > window.innerWidth / 2 && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT' && !e.target.classList.contains('btn')) {
+                    if (aimingTouchId === null) { aimingTouchId = touch.identifier; lastTouchX = touch.clientX; lastTouchY = touch.clientY; }
+                }
+            }
+        });
+        window.addEventListener('touchmove', (e) => {
+            if (!gameStarted) return;
+            for (let i = 0; i < e.touches.length; i++) {
+                let touch = e.touches[i];
+                if (touch.identifier === aimingTouchId) {
+                    cameraRotation.yaw -= (touch.clientX - lastTouchX) * 0.005; cameraRotation.pitch -= (touch.clientY - lastTouchY) * 0.005;
+                    cameraRotation.pitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, cameraRotation.pitch));
+                    lastTouchX = touch.clientX; lastTouchY = touch.clientY;
+                }
+            }
+        });
+        window.addEventListener('touchend', (e) => { for (let i = 0; i < e.changedTouches.length; i++) { if (e.changedTouches[i].identifier === aimingTouchId) aimingTouchId = null; } });
+
+        let isShooting = false;
+        document.getElementById('btn-shoot').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); isShooting = true; });
+        document.getElementById('btn-shoot').addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); isShooting = false; });
+
+        document.getElementById('btn-weapon').addEventListener('touchstart', (e) => {
+            e.stopPropagation(); if (isReloading) return;
+            currentWp = (currentWp + 1) % weapons.length; currentAmmo = weapons[currentWp].maxAmmo;
+            document.getElementById('weapon').innerText = "السلاح: " + weapons[currentWp].name; updateAmmoHUD();
+            gunMesh.material.color.setHex(currentWp === 0 ? 0x333f55 : 0x00ffaa);
+        });
+
+        document.getElementById('btn-reload').addEventListener('touchstart', (e) => { e.stopPropagation(); performReload(); });
+
+        function performReload() {
+            if (isReloading || currentAmmo === weapons[currentWp].maxAmmo) return;
+            isReloading = true; document.getElementById('ammo-display').innerText = "جاري التعبئة...";
+            setTimeout(() => { currentAmmo = weapons[currentWp].maxAmmo; isReloading = false; updateAmmoHUD(); }, 1200);
+        }
+        function updateAmmoHUD() { document.getElementById('ammo-display').innerText = `الرصاص: ${currentAmmo} / ${weapons[currentWp].maxAmmo}`; }
+
+        function playerShoot() {
+            if (isReloading) return; if (currentAmmo <= 0) { performReload(); return; }
+            const now = Date.now();
+            if (now - lastShot > weapons[currentWp].rate) {
+                currentAmmo--; updateAmmoHUD();
+                const bMesh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 4, 4), new THREE.MeshBasicMaterial({ color: 0x00ffff }));
+                bMesh.position.set(camera.position.x, camera.position.y - 0.2, camera.position.z);
+                const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+                
+                let finalDamage = cheats.oneshot ? 999 : (weapons[currentWp].damage * diffSettings[currentDifficulty].pDamageMult);
+                
+                bullets.push({ mesh: bMesh, vx: dir.x * weapons[currentWp].speed, vy: dir.y * weapons[currentWp].speed, vz: dir.z * weapons[currentWp].speed, owner: 'player', damage: finalDamage });
+                scene.add(bMesh); lastShot = now;
+
+                if (isMultiplayer && conn) {
+                    conn.send({ type: 'shoot', x: bMesh.position.x, y: bMesh.position.y, z: bMesh.position.z, vx: dir.x * weapons[currentWp].speed, vy: dir.y * weapons[currentWp].speed, vz: dir.z * weapons[currentWp].speed, damage: finalDamage });
+                }
+            }
+        }
+
+        function spawnEnemyOnlineBullet(data) {
+            const bMesh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 4, 4), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+            bMesh.position.set(data.x, data.y, data.z);
+            bullets.push({ mesh: bMesh, vx: data.vx, vy: data.vy, vz: data.vz, owner: 'onlineEnemy', damage: data.damage });
+            scene.add(bMesh);
+        }
+
+        function checkWallCollision(x, z) {
+            for (let i = 0; i < walls.length; i++) { let w = walls[i]; if (x > w.minX && x < w.maxX && z > w.minZ && z < w.maxZ) return true; }
+            return false;
+        }
+
+        function isWallInBetween(pos1, pos2) {
+            const direction = new THREE.Vector3().subVectors(pos2, pos1);
+            const distance = direction.length();
+            const raycaster = new THREE.Raycaster(pos1, direction.normalize(), 0, distance);
+            const intersects = raycaster.intersectObjects(wallMeshes);
+            return intersects.length > 0;
+        }
+
+        const btnChatToggle = document.getElementById('btn-chat-toggle');
+        const chatInput = document.getElementById('chat-input');
+        btnChatToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (chatInput.style.display === 'inline-block') {
+                if (chatInput.value.trim().toLowerCase() === "vn") document.getElementById('hacker-menu').style.display = 'block';
+                chatInput.value = ""; chatInput.style.display = 'none'; btnChatToggle.innerText = "شات";
+            } else { chatInput.style.display = 'inline-block'; chatInput.focus(); btnChatToggle.innerText = "إرسال"; }
+        });
+
+        function toggleCheat(type) { cheats[type] = document.getElementById('h-'+type).checked; }
+        function disableCheats() {
+            for(let key in cheats) { cheats[key] = false; let el = document.getElementById('h-'+key); if(el) el.checked = false; }
+            document.getElementById('hacker-menu').style.display = 'none';
+        }
+
+        function resetMatch(winner, deadBotIndex = null) {
+            if (winner === 'player' && deadBotIndex !== null) {
+                scoreP++;
+                bots[deadBotIndex].mesh.position.set((Math.random()-0.5)*40, 1, -(Math.random()*30 + 10));
+                bots[deadBotIndex].health = 100; bots[deadBotIndex].hpBar.scale.x = 1;
+                bots[deadBotIndex].hpBar.material.color.setHex(0x00ff00);
+                document.getElementById('score').innerText = `أنت: ${scoreP} | البوتات: ${scoreB}`;
+            } else if (winner === 'bot') { 
+                scoreB++; playerPos.x = 0; playerPos.z = 15; pHealth = 100; 
+                document.getElementById('score').innerText = `أنت: ${scoreP} | البوتات: ${scoreB}`;
+            }
+            document.getElementById('health-display').innerText = "صحتك: " + pHealth;
+        }
+
+        function updateBots() {
+            if (!gameStarted || cheats.invis || isMultiplayer) return;
+            const now = Date.now();
+
+            bots.forEach((bot, index) => {
+                const botPos = bot.mesh.position;
+                const playerCamPos = camera.position;
+                
+                let hasWall = isWallInBetween(botPos, playerCamPos);
+                if (hasWall) return; 
+
+                const dist = Math.hypot(playerCamPos.x - botPos.x, playerCamPos.z - botPos.z);
+                bot.mesh.lookAt(playerCamPos.x, botPos.y, playerCamPos.z);
+
+                let bSpeed = diffSettings[currentDifficulty].bSpeed;
+                if (dist > 5) bot.mesh.translateZ(bSpeed);
+
+                if (dist < 25 && now - bot.lastShot > (700 + index * 120)) {
+                    const bMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 4, 4), new THREE.MeshBasicMaterial({ color: index === 0 ? 0xff0000 : 0xffaa00 }));
+                    bMesh.position.set(botPos.x, botPos.y + 0.5, botPos.z);
+                    let dir = new THREE.Vector3().subVectors(playerCamPos, bMesh.position).normalize();
+                    bullets.push({ mesh: bMesh, vx: dir.x*0.35, vy: dir.y*0.35, vz: dir.z*0.35, owner: 'bot', damage: 10 * diffSettings[currentDifficulty].bDamageMult });
+                    scene.add(bMesh); bot.lastShot = now;
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            camera.rotation.order = 'YXZ'; camera.rotation.y = cameraRotation.yaw; camera.rotation.x = cameraRotation.pitch;
+
+            if (gameStarted) {
+                const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraRotation.yaw).normalize();
+                const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraRotation.yaw).normalize();
+
+                let nextX = playerPos.x + (forward.x * -moveZ) + (right.x * moveX);
+                let nextZ = playerPos.z + (forward.z * -moveZ) + (right.z * moveX);
+                const boundaryLimit = (mapSize / 2) - 1;
+
+                if (nextX >= -boundaryLimit && nextX <= boundaryLimit) { if (!checkWallCollision(nextX, playerPos.z)) playerPos.x = nextX; }
+                if (nextZ >= -boundaryLimit && nextZ <= boundaryLimit) { if (!checkWallCollision(playerPos.x, nextZ)) playerPos.z = nextZ; }
+
+                camera.position.x = playerPos.x; camera.position.z = playerPos.z;
+                if (isShooting) playerShoot();
+                
+                if (isMultiplayer && conn) {
+                    conn.send({ type: 'move', x: playerPos.x, z: playerPos.z, yaw: cameraRotation.yaw });
+                } else {
+                    updateBots();
+                }
+
+                medkits.forEach((med) => {
+                    med.rotation.y += 0.02;
+                    if (camera.position.distanceTo(med.position) < 1.5) {
+                        pHealth = 100; document.getElementById('health-display').innerText = "صحتك: " + pHealth;
+                        med.position.set((Math.random() - 0.5) * 40, 0.3, (Math.random() - 0.5) * 40);
+                    }
+                });
+            }
+
+            for (let i = damageTexts.length - 1; i >= 0; i--) {
+                damageTexts[i].sprite.position.y += 0.02; damageTexts[i].age += 1;
+                if (damageTexts[i].age > 40) { scene.remove(damageTexts[i].sprite); damageTexts.splice(i, 1); }
+            }
+
+            for(let i = bullets.length - 1; i >= 0; i--) {
+                let b = bullets[i];
+                let oldPos = b.mesh.position.clone();
+                
+                b.mesh.position.x += b.vx; b.mesh.position.y += b.vy; b.mesh.position.z += b.vz;
+
+                if (b.mesh.position.length() > 100) { scene.remove(b.mesh); bullets.splice(i, 1); continue; }
+
+                if (isWallInBetween(oldPos, b.mesh.position)) {
+                    scene.remove(b.mesh); bullets.splice(i, 1);
+                    continue;
+                }
+
+                if (b.owner === 'player') {
+                    if (isMultiplayer && enemyMesh) {
+                        if (b.mesh.position.distanceTo(enemyMesh.position) < 1.2) {
+                            enemyHealth -= b.damage;
+                            createDamageNumber(enemyMesh.position, Math.round(b.damage));
+                            conn.send({ type: 'hit', hp: enemyHealth });
+                            scene.remove(b.mesh); bullets.splice(i, 1);
+                            if (enemyHealth <= 0) {
+                                scoreP++;
+                                document.getElementById('score').innerText = `أنت: ${scoreP} | صديقك: ${scoreB}`;
+                                conn.send({ type: 'scoreUpdate', score: scoreP });
+                                enemyHealth = 100;
+                            }
+                            continue;
+                        }
+                    }
+                    
+                    for (let j = 0; j < bots.length; j++) {
+                        if (b.mesh.position.distanceTo(bots[j].mesh.position) < 1.2) {
+                            bots[j].health -= b.damage;
+                            createDamageNumber(bots[j].mesh.position, Math.round(b.damage));
+                            let hpPercent = Math.max(0, bots[j].health) / 100;
+                            bots[j].hpBar.scale.x = hpPercent;
+                            if(hpPercent < 0.4) bots[j].hpBar.material.color.setHex(0xff0000);
+                            scene.remove(b.mesh); bullets.splice(i, 1);
+                            if (bots[j].health <= 0) resetMatch('player', j);
+                            break;
+                        }
+                    }
+                } else if (b.owner === 'bot' || b.owner === 'onlineEnemy') {
+                    if (b.mesh.position.distanceTo(camera.position) < 1.5) {
+                        scene.remove(b.mesh); bullets.splice(i, 1);
+                        if (!cheats.god) {
+                            pHealth -= b.damage; pHealth = Math.max(0, pHealth);
+                            document.getElementById('health-display').innerText = "صحتك: " + Math.round(pHealth);
+                            if (pHealth <= 0) {
+                                if (isMultiplayer && conn) {
+                                    scoreB++;
+                                    document.getElementById('score').innerText = `أنت: ${scoreP} | صديقك: ${scoreB}`;
+                                    conn.send({ type: 'scoreUpdate', score: scoreB });
+                                } else {
+                                    resetMatch('bot');
+                                }
+                                playerPos.x = 0; playerPos.z = 15; pHealth = 100;
+                                document.getElementById('health-display').innerText = "صحتك: " + pHealth;
+                            }
+                        }
+                    }
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => { camera.aspect = window
